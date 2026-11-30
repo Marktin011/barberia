@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <title>Sin conexión</title>
+  <style>
+    html,body{height:100%;margin:0;background:#111;color:#fff;font-family:ui-sans-serif,system-ui,sans-serif}
+    main{min-height:100%;display:grid;place-content:center;padding:2rem;max-width:30rem;margin:auto}
+    .bar{width:4px;height:3.5rem;background:#c5a15a;margin-bottom:1.5rem}
+    h1{font-family:"Times New Roman",serif;font-weight:500;font-size:2.25rem;margin:0 0 .75rem}
+    p{color:#aaa;line-height:1.6;margin:0 0 1.5rem}
+    button{background:#c5a15a;color:#111;border:0;border-radius:3px;padding:.75rem 1.25rem;font-weight:600;cursor:pointer;width:fit-content}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="bar"></div>
+    <h1>Sin conexión</h1>
+    <p>Para reservar o gestionar citas necesitas Internet, porque comprobamos la disponibilidad en tiempo real. Vuelve a intentarlo cuando recuperes la conexión.</p>
+    <button onclick="location.reload()">Reintentar</button>
+  </main>
+</body>
+</html>

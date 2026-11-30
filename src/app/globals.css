@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* Paleta del cliente: carbón, dorado latón y gris. Los colores de estado son apagados para no romper la sobriedad. */
+@theme inline {
+  --color-carbon: #111111;
+  --color-carbon-2: #1a1a1a;
+  --color-carbon-3: #232323;
+  --color-gold: #c5a15a;
+  --color-gold-soft: #dcc189;
+  --color-gold-deep: #8f7440;
+  --color-mute: #888888;
+  --color-ok: #7fb08a;
+  --color-warn: #d9a441;
+  --color-bad: #c96a5e;
+  --color-info: #7c9cbf;
+  --font-display: var(--font-bodoni), "Times New Roman", serif;
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html { color-scheme: dark; background: #111111; scroll-behavior: smooth; }
+  body { @apply bg-carbon font-sans text-white antialiased; min-height: 100dvh; }
+  ::selection { background: color-mix(in srgb, #c5a15a 40%, transparent); }
+  :focus-visible { outline: 2px solid #c5a15a; outline-offset: 2px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.01em; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.7); backdrop-filter: blur(2px); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; } }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-[3px] px-5 py-2.5 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50; }
+  .btn-gold { @apply bg-gold text-carbon hover:bg-gold-soft; }
+  .btn-line { @apply border border-white/15 text-white hover:border-gold hover:text-gold; }
+  .btn-quiet { @apply text-mute hover:text-white; }
+  .btn-danger { @apply border border-bad/40 text-bad hover:bg-bad/10; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .field { @apply w-full rounded-[3px] border border-white/12 bg-carbon px-3.5 py-2.5 text-sm text-white transition-colors placeholder:text-white/35 focus:border-gold focus:outline-none disabled:opacity-50; }
+  .field[aria-invalid="true"] { @apply border-bad; }
+  .label { @apply mb-1.5 block text-sm text-white/70; }
+  .help { @apply mt-1 text-xs text-mute; }
+  .error-text { @apply mt-1 text-xs text-bad; }
+  .panel { @apply rounded-md border border-white/10 bg-carbon-2; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-white/12 px-2.5 py-0.5 text-xs text-white/75; }
+  .rule { height: 1px; background: linear-gradient(90deg, rgb(197 161 90 / 0.7), rgb(197 161 90 / 0.15) 60%, transparent); }
+}
+
+/* El poste de barbero: único gesto decorativo de la web. Las franjas se desplazan una vuelta exacta (periodo 16px a 135° = 22.627px en vertical). */
+.pole {
+  background-image: repeating-linear-gradient(135deg, transparent 0 13px, rgb(197 161 90 / 0.55) 13px 16px);
+  background-size: 100% 22.627px;
+  animation: pole 5s linear infinite;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+@keyframes pole { to { background-position: 0 22.627px; } }
+
+/* Entrada del titular (una sola secuencia al cargar). */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Paso que aparece al avanzar en la reserva (respuesta a una acción del usuario). */
+@keyframes reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.reveal { animation: reveal 0.35s ease-out both; }
+
+.slot { @apply rounded-full border border-white/12 px-3.5 py-1.5 text-sm tabular-nums text-white/85 transition-colors hover:border-gold hover:text-gold; }
+.slot[aria-pressed="true"] { @apply border-gold bg-gold text-carbon; }
+
+.skeleton { background: linear-gradient(90deg, #1a1a1a, #242424, #1a1a1a); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+.scroll-thin { scrollbar-width: thin; scrollbar-color: #333 transparent; }
