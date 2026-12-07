@@ -25,7 +25,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   return (
     <div className="p-5 sm:p-8">
       <Link href="/admin/clientes" className="mb-4 inline-block text-sm text-mute hover:text-gold">← Todos los clientes</Link>
-      <PageHeader title={`${c.first_name} ${c.last_name}`.trim()} subtitle={formatPhone(c.phone_e164)}>
+      <PageHeader title={`${c.first_name} ${c.last_name}`.trim()} subtitle={c.email ? `${formatPhone(c.phone_e164)} · ${c.email}` : formatPhone(c.phone_e164)}>
         <a className="btn btn-line btn-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${c.phone_e164.replace('+', '')}`}><MessageCircle className="size-3.5" /> WhatsApp</a>
         <BlockCustomerButton id={c.id} blocked={c.is_blocked} />
       </PageHeader>

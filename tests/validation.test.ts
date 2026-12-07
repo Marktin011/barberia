@@ -4,7 +4,7 @@ import { fieldErrors, publicBookingSchema } from '@/lib/validation';
 
 const valid = {
   serviceId: '3f1d6f0e-8d3b-4c47-9a4a-7f2b1c9d0e11', startAt: '2026-11-27T16:30:00.000Z', firstName: 'Marcos', lastName: 'Pérez García',
-  phone: '612 345 678', consent: true,
+  phone: '612 345 678', email: 'Marcos@Correo.com ', consent: true,
 };
 
 describe('formulario público de reserva', () => {
@@ -12,6 +12,11 @@ describe('formulario público de reserva', () => {
     const r = publicBookingSchema.safeParse({ ...valid, firstName: "María-José", lastName: "O'Brien" });
     expect(r.success).toBe(true);
     expect(r.success && r.data.notes).toBe('');
+  });
+  it('el correo es obligatorio, se normaliza (minúsculas, sin espacios) y se valida', () => {
+    const r = publicBookingSchema.safeParse(valid);
+    expect(r.success && r.data.email).toBe('marcos@correo.com');
+    for (const bad of ['', 'sin-arroba', 'a@b', 'a b@c.com']) expect(publicBookingSchema.safeParse({ ...valid, email: bad }).success).toBe(false);
   });
   it('exige consentimiento y rechaza servicio o fecha mal formados', () => {
     const r = publicBookingSchema.safeParse({ ...valid, consent: false, serviceId: 'x', startAt: 'mañana' });

@@ -32,7 +32,7 @@ Sin variables de entorno la app arranca y muestra una pantalla de ayuda en vez d
 
 1. Crea un proyecto en <https://supabase.com>.
 2. **Base de datos:** en *SQL Editor* ejecuta, en este orden, el contenido de:
-   `supabase/migrations/0001_schema.sql` → `0002_functions.sql` → `0003_security.sql` → `0004_grants.sql` → `supabase/seed.sql` (3 servicios —Corte de pelo, Corte + barba, Arreglo de barba— y horario de ejemplo, editables desde el panel; si ya tenías los 4 antiguos, ejecuta `supabase/update-services.sql`).
+   `supabase/migrations/0001_schema.sql` → `0002_functions.sql` → `0003_security.sql` → `0004_grants.sql` → `0005_email.sql` → `supabase/seed.sql` (3 servicios —Corte de pelo, Corte + barba, Arreglo de barba— y horario de ejemplo, editables desde el panel; si ya tenías los 4 antiguos, ejecuta `supabase/update-services.sql`).
    (Alternativa con la CLI: `supabase link` + `supabase db push`.)
 3. **Claves:** *Project Settings → API Keys*: URL, clave publicable (`sb_publishable_…`) y clave secreta (`sb_secret_…`; también valen `anon`/`service_role`).
 4. **Autenticación:** *Authentication → Sign In / Providers → Email*: **desactiva «Allow new users to sign up»**. En *URL Configuration* pon tu dominio como *Site URL*.
@@ -56,6 +56,8 @@ Ver `.env.example` (todas comentadas). Resumen:
 | `TOKEN_ENCRYPTION_KEY` | AES-256-GCM de tokens: `openssl rand -base64 32` |
 | `CRON_SECRET` | Protege `/api/cron/tick`: `openssl rand -hex 32` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth de Google |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Correo con Gmail (gratis) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Alternativa: correo con Resend (necesita dominio) |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_VERSION` | Cloud API |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Anti-bots opcional (Cloudflare Turnstile, gratis) |
 
@@ -85,6 +87,26 @@ Ver `.env.example` (todas comentadas). Resumen:
 7. En el panel: *Ajustes → WhatsApp* → activa el envío, indica tu móvil y pulsa **Probar conexión**.
 
 Notas: WhatsApp exige consentimiento (el formulario incluye una casilla obligatoria) y plantillas aprobadas para escribir primero. Los mensajes fallidos y sus errores se ven en *Mensajes*, con botón de reintento.
+
+## 5b. Correo electrónico (gratis)
+
+Confirmación, recordatorio 24 h antes y cancelaciones por correo. El formulario pide el correo al cliente y se guarda en su ficha. Hay dos opciones; si `SMTP_*` está configurado se usa Gmail, si no, Resend.
+
+**Opción A · Gmail (gratis, sin dominio) — recomendada para empezar**
+1. Usa la cuenta de Gmail de la barbería (o crea una nueva solo para esto).
+2. Activa la **verificación en dos pasos**: myaccount.google.com → Seguridad.
+3. Crea una **contraseña de aplicación**: myaccount.google.com/apppasswords → nombre «Barber Booking» → copia las 16 letras (sin espacios).
+4. Variables en Vercel: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=tucorreo@gmail.com`, `SMTP_PASS=` la contraseña de aplicación (marca *Sensitive*). `EMAIL_FROM` es opcional.
+5. Los correos salen desde esa dirección de Gmail y las respuestas de los clientes le llegan a ella. Google limita los envíos por cuenta (unos cientos al día), de sobra para una barbería. Al principio algún correo puede caer en spam.
+
+**Opción B · Resend** (3.000/mes gratis, pero necesita un dominio propio verificado; sin dominio solo entrega a tu propia cuenta)
+1. Cuenta en <https://resend.com> → *Domains → Add Domain* y añade los registros DNS que indica.
+2. *API Keys → Create API Key* → `RESEND_API_KEY`. `EMAIL_FROM` = `Barbería Norte <citas@tudominio.com>`.
+
+**En las dos opciones**
+- Ejecuta `supabase/migrations/0005_email.sql` en Supabase (una vez).
+- Panel: *Ajustes → Correo electrónico* → activar, poner tu correo y **Enviar correo de prueba**.
+- Los recordatorios salen desde la tarea periódica (sección 6), que debe ejecutarse cada minuto.
 
 ## 6. Tarea periódica (recordatorios y reintentos)
 

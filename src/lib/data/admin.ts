@@ -130,7 +130,8 @@ export async function loadDashboard(sb: Sb) {
   const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
     const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0;
   };
-  const [todayRows, upcomingRows, recentRows, monthRows, cancelled30, customers, failedMessages, failedSync, cancelledRows, conn] = await Promise.all([
+  const [todayRows, upcomingRows, recentRows, monthRows, cancelled30, customers, failedMessages, failedSync, cancelledRows, conn, tomorrowRows] = await Promise.all([
+    // (la consulta de mañana va al final de la lista)
     sb.from('bookings').select('*, customer:customers(*)').neq('status', 'cancelled').gte('start_at', dayStart.toISO()!).lt('start_at', dayStart.plus({ days: 1 }).toISO()!).order('start_at'),
     sb.from('bookings').select('*, customer:customers(*)').eq('status', 'confirmed').gte('start_at', dayStart.plus({ days: 1 }).toISO()!).order('start_at').limit(8),
     sb.from('bookings').select('start_at, status, service_price_cents').neq('status', 'cancelled').gte('start_at', since14.toISO()!).lt('start_at', dayStart.plus({ days: 1 }).toISO()!),
@@ -141,6 +142,8 @@ export async function loadDashboard(sb: Sb) {
     count(sb.from('bookings').select('id', { count: 'exact', head: true }).eq('calendar_sync_status', 'failed')),
     sb.from('bookings').select('*, customer:customers(*)').eq('status', 'cancelled').order('cancelled_at', { ascending: false }).limit(5),
     adminDb().from('calendar_connections').select('status, last_error, last_sync_at, consecutive_failures').eq('id', 1).maybeSingle(),
+    sb.from('bookings').select('*, customer:customers(*)').eq('status', 'confirmed')
+      .gte('start_at', dayStart.plus({ days: 1 }).toISO()!).lt('start_at', dayStart.plus({ days: 2 }).toISO()!).order('start_at'),
   ]);
 
   const todayList = must(todayRows, 'hoy') as BookingWithCustomer[];
@@ -167,6 +170,8 @@ export async function loadDashboard(sb: Sb) {
     failedMessages, failedSync,
     google: (conn.data as { status: string; last_error: string | null; last_sync_at: string | null; consecutive_failures: number } | null) ?? null,
     whatsappEnabled: settings.whatsapp_enabled,
+    shopName: settings.name,
+    tomorrowList: must(tomorrowRows, 'mañana') as BookingWithCustomer[],
   };
 }
 

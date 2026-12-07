@@ -27,7 +27,7 @@ export function NewBookingDialog({ open, onClose, initial, services, customers, 
   open: boolean; onClose: () => void; initial: { date: string; time: string }; services: Service[]; customers: CustomerLite[]; slotInterval: number;
 }) {
   const active = services.filter((s) => s.is_active);
-  const [f, setF] = useState({ firstName: '', lastName: '', phone: '', serviceId: active[0]?.id ?? '', date: initial.date, time: initial.time, notes: '', notifyCustomer: true });
+  const [f, setF] = useState({ firstName: '', lastName: '', phone: '', email: '', serviceId: active[0]?.id ?? '', date: initial.date, time: initial.time, notes: '', notifyCustomer: true });
   const [search, setSearch] = useState('');
   const { pending, error, fields, run } = useAction();
   const set = (patch: Partial<typeof f>) => setF((p) => ({ ...p, ...patch }));
@@ -49,6 +49,7 @@ export function NewBookingDialog({ open, onClose, initial, services, customers, 
           <Row label="Apellidos"><input className="field" value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} aria-invalid={Boolean(fields.lastName)} /><Err text={fields.lastName} /></Row>
         </div>
         <Row label="Teléfono móvil"><input className="field" type="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} required aria-invalid={Boolean(fields.phone)} /><Err text={fields.phone} /></Row>
+        <Row label="Correo electrónico (opcional, para el recordatorio)"><input className="field" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} maxLength={254} /><Err text={fields.email} /></Row>
         <Row label="Servicio">
           <select className="field" value={f.serviceId} onChange={(e) => set({ serviceId: e.target.value })} required>
             {active.map((s) => <option key={s.id} value={s.id}>{s.name} · {formatDuration(s.duration_minutes)} · {formatMoney(s.price_cents)}</option>)}
@@ -60,7 +61,7 @@ export function NewBookingDialog({ open, onClose, initial, services, customers, 
           <Row label="Hora"><input className="field" type="time" step={slotInterval * 60} value={f.time} onChange={(e) => set({ time: e.target.value })} required /><Err text={fields.time} /></Row>
         </div>
         <Row label="Notas"><input className="field" value={f.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={500} /></Row>
-        <label className="flex items-center gap-3 text-sm text-white/75"><input type="checkbox" className="size-4 accent-[#c5a15a]" checked={f.notifyCustomer} onChange={(e) => set({ notifyCustomer: e.target.checked })} /> Avisar al cliente por WhatsApp</label>
+        <label className="flex items-center gap-3 text-sm text-white/75"><input type="checkbox" className="size-4 accent-[#c5a15a]" checked={f.notifyCustomer} onChange={(e) => set({ notifyCustomer: e.target.checked })} /> Avisar al cliente (WhatsApp o correo, según lo que tengas activado)</label>
         {error && <p role="alert" className="text-sm text-bad">{error}</p>}
         <p className="help">Como barbero puedes citar fuera del horario habitual, pero nunca encima de otra cita.</p>
         <div className="flex justify-end gap-3"><button type="button" className="btn btn-line" onClick={onClose}>Cerrar</button>

@@ -11,6 +11,7 @@ export const publicBookingSchema = z.object({
   firstName: personName(60),
   lastName: personName(80),
   phone: z.string().trim().min(6, 'Introduce tu teléfono').max(25, 'Teléfono demasiado largo'),
+  email: z.string().trim().toLowerCase().max(254, 'Correo demasiado largo').pipe(z.email('Introduce un correo válido')),
   notes: z.string().trim().max(300, 'Máximo 300 caracteres').optional().default(''),
   consent: z.literal(true, { error: 'Debes aceptar para poder reservar' }),
   website: z.string().max(0).optional(), // honeypot: los humanos no lo ven ni lo rellenan

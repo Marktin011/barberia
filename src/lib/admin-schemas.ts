@@ -10,6 +10,7 @@ export const adminBookingSchema = z.object({
   firstName: z.string().trim().min(1, 'Obligatorio').max(60).regex(nameRegex, 'Usa solo letras'),
   lastName: optionalName,
   phone: z.string().trim().min(6, 'Introduce un teléfono').max(25),
+  email: z.string().trim().toLowerCase().max(254).refine((v) => v === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), 'Correo no válido').default(''),
   serviceId: z.uuid('Elige un servicio'),
   date: isoDate,
   time: hhmm,
@@ -74,6 +75,13 @@ export const hoursSchema = z.array(z.object({
   opens_min: z.number().int().min(0).max(1439),
   closes_min: z.number().int().min(1).max(1440),
 }).refine((h) => h.closes_min > h.opens_min, 'La hora de cierre debe ser posterior a la de apertura')).max(28);
+
+export const emailSettingsSchema = z.object({
+  email_enabled: z.boolean(),
+  email_send_reminders: z.boolean(),
+  email_notify_barber: z.boolean(),
+  barber_email: z.string().trim().toLowerCase().max(254).refine((v) => v === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), 'Correo no válido'),
+});
 
 export const whatsappSchema = z.object({
   whatsapp_enabled: z.boolean(),

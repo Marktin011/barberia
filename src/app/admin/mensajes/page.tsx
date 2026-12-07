@@ -25,7 +25,7 @@ export default async function MessagesPage() {
 
   return (
     <div className="p-5 sm:p-8">
-      <PageHeader title="Mensajes" subtitle="Registro de WhatsApp: enviados, pendientes y fallidos." />
+      <PageHeader title="Mensajes" subtitle="Registro de avisos por correo y WhatsApp: enviados, pendientes y fallidos." />
       <div className="mb-8 grid gap-4 sm:grid-cols-3">
         <div className="panel p-4"><p className="text-sm text-mute">Pendientes de enviar</p><p className="mt-1 font-display text-3xl">{pendingCount}</p></div>
         <div className="panel p-4"><p className="text-sm text-mute">Fallidos</p><p className={cn('mt-1 font-display text-3xl', failed.length && 'text-bad')}>{failed.length}</p></div>
@@ -69,8 +69,8 @@ export default async function MessagesPage() {
                 {logs.map((l) => (
                   <tr key={l.id}>
                     <td className="px-4 py-3 capitalize tabular-nums text-white/70">{formatDateTime(l.created_at, tz)}</td>
-                    <td className="px-4 py-3">{KIND[l.kind] ?? l.kind}</td>
-                    <td className="px-4 py-3 tabular-nums text-white/60">{l.to_phone}</td>
+                    <td className="px-4 py-3">{KIND[l.kind] ?? l.kind}<span className="ml-2 rounded-full border border-white/15 px-2 py-0.5 text-[10px] text-mute">{l.channel === 'email' ? 'Correo' : 'WhatsApp'}</span></td>
+                    <td className="px-4 py-3 text-white/60">{l.to_phone}</td>
                     <td className={cn('px-4 py-3', STATUS[l.status]?.[1])}>{STATUS[l.status]?.[0] ?? l.status}{l.error_message ? <span className="block text-xs text-mute">{l.error_message}</span> : null}</td>
                   </tr>
                 ))}

@@ -9,13 +9,14 @@ export interface BusinessSettings {
   logo_url: string; privacy_url: string; timezone: string; slot_interval_minutes: number; min_notice_minutes: number;
   max_advance_days: number; cancel_notice_hours: number; max_active_bookings: number;
   whatsapp_enabled: boolean; whatsapp_notify_barber: boolean; whatsapp_send_reminders: boolean; barber_phone: string;
+  email_enabled: boolean; email_send_reminders: boolean; email_notify_barber: boolean; barber_email: string;
 }
 export interface BusinessHourRow { id: string; weekday: number; opens_min: number; closes_min: number }
 export interface Service {
   id: string; name: string; description: string; duration_minutes: number; price_cents: number; is_active: boolean; sort_order: number;
 }
 export interface Customer {
-  id: string; first_name: string; last_name: string; phone_e164: string; notes: string; is_blocked: boolean;
+  id: string; first_name: string; last_name: string; phone_e164: string; email: string | null; notes: string; is_blocked: boolean;
   whatsapp_consent_at: string | null; created_at: string;
 }
 export interface Booking {
@@ -49,7 +50,7 @@ export interface NotificationQueueRow {
 }
 export interface NotificationLog {
   id: string; queue_id: string | null; booking_id: string | null; kind: string; recipient: string; to_phone: string;
-  template_name: string; status: 'sent' | 'delivered' | 'read' | 'failed'; provider_message_id: string | null;
+  template_name: string; channel: 'whatsapp' | 'email'; status: 'sent' | 'delivered' | 'read' | 'failed'; provider_message_id: string | null;
   error_code: string | null; error_message: string | null; attempt: number; created_at: string;
 }
 export interface CustomerStats {

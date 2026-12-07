@@ -2,11 +2,12 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { fail, guard, ok, type ActionResult } from '@/lib/action-result';
-import { adminBookingSchema, blockSchema, bookingUpdateSchema, businessSchema, hoursSchema, rulesSchema, serviceSchema, whatsappSchema } from '@/lib/admin-schemas';
+import { adminBookingSchema, blockSchema, bookingUpdateSchema, businessSchema, emailSettingsSchema, hoursSchema, rulesSchema, serviceSchema, whatsappSchema } from '@/lib/admin-schemas';
 import { requireAdmin } from '@/lib/auth';
 import { cancelAdminBooking, createAdminBooking, updateAdminBooking } from '@/lib/booking-service';
 import { loadSettings } from '@/lib/data/shop';
-import { isWhatsAppConfigured } from '@/lib/env';
+import { isEmailConfigured, isWhatsAppConfigured } from '@/lib/env';
+import { sendEmail } from '@/lib/email/client';
 import { disconnectGoogle } from '@/lib/google/connection';
 import { retryCalendarSync, syncDueBookings, syncInbound } from '@/lib/google/sync';
 import { requeueNotification } from '@/lib/notifications/queue';
@@ -33,7 +34,7 @@ export async function createBookingAction(input: unknown): Promise<ActionResult>
     if (!start) return fail('Fecha u hora no válidas.');
     await createAdminBooking({
       serviceId: p.data.serviceId, startAt: start, firstName: p.data.firstName, lastName: p.data.lastName,
-      phoneE164: phone, notes: p.data.notes, notifyCustomer: p.data.notifyCustomer, adminUserId: user.id,
+      phoneE164: phone, email: p.data.email, notes: p.data.notes, notifyCustomer: p.data.notifyCustomer, adminUserId: user.id,
     });
     touch();
     return ok('Cita creada');
@@ -243,6 +244,46 @@ export async function testWhatsAppAction(): Promise<ActionResult> {
     });
     touch();
     return sent.ok ? ok(`Conexión correcta (${status.name || status.phone}). Mensaje de prueba enviado.`) : fail(`Conexión correcta, pero el envío falló: ${sent.message}`);
+  });
+}
+
+export async function saveEmailAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { sb } = await requireAdmin();
+  return guard('admin_save_email', async () => {
+    const p = emailSettingsSchema.safeParse({
+      email_enabled: formData.get('email_enabled') === 'on',
+      email_send_reminders: formData.get('email_send_reminders') === 'on',
+      email_notify_barber: formData.get('email_notify_barber') === 'on',
+      barber_email: String(formData.get('barber_email') ?? ''),
+    });
+    if (!p.success) return flat(p.error);
+    const { error } = await sb.from('business_settings').update(p.data).eq('id', 1);
+    if (error) throw new Error(error.message);
+    touch();
+    return ok('Ajustes de correo guardados', p.data.email_enabled && !isEmailConfigured()
+      ? 'Falta configurar el envío (SMTP_* para Gmail o RESEND_API_KEY): los correos no saldrán hasta que lo añadas.' : undefined);
+  });
+}
+
+/** Envía un correo de prueba a la dirección del barbero para validar la clave de Resend y el remitente. */
+export async function testEmailAction(): Promise<ActionResult> {
+  await requireAdmin();
+  return guard('admin_test_email', async () => {
+    if (!isEmailConfigured()) return fail('Falta configurar el envío de correo en las variables de entorno (SMTP_* para Gmail, o RESEND_API_KEY).');
+    const settings = await loadSettings();
+    if (!settings.barber_email) return fail('Escribe y guarda primero tu correo (el que recibirá los avisos).');
+    const sent = await sendEmail({
+      to: settings.barber_email, subject: `Prueba de correo · ${settings.name}`,
+      text: 'Si lees esto, el envío de correos de Barber Booking funciona.',
+      html: '<p style="font-family:Helvetica,Arial,sans-serif;font-size:16px">Si lees esto, el envío de correos de <strong>Barber Booking</strong> funciona.</p>',
+    });
+    await adminDb().from('notification_logs').insert({
+      kind: 'test', recipient: 'barber', channel: 'email', to_phone: settings.barber_email, template_name: 'email:test',
+      status: sent.ok ? 'sent' : 'failed', provider_message_id: sent.ok ? sent.id : null,
+      error_code: sent.ok ? null : sent.code, error_message: sent.ok ? null : sent.message,
+    });
+    touch();
+    return sent.ok ? ok(`Correo de prueba enviado a ${settings.barber_email}. Revisa la bandeja (y el spam).`) : fail(`No se pudo enviar: ${sent.message}`);
   });
 }
 

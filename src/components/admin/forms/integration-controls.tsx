@@ -1,7 +1,7 @@
 'use client';
 import { Plug, RefreshCw, Send, Trash2, Unplug } from 'lucide-react';
 import { useState } from 'react';
-import { deleteBlockAction, disconnectGoogleAction, resyncGoogleAction, testWhatsAppAction } from '@/app/admin/actions';
+import { deleteBlockAction, disconnectGoogleAction, resyncGoogleAction, testEmailAction, testWhatsAppAction } from '@/app/admin/actions';
 import { BlockDialog } from '@/components/admin/calendar/dialogs';
 import { useAction } from '@/components/admin/use-action';
 import { Spinner } from '@/components/ui/spinner';
@@ -25,6 +25,16 @@ export function GoogleControls({ connected, needsReconnect }: { connected: boole
         </div>
       )}
       {(sync.error || off.error) && <p role="alert" className="text-sm text-bad">{sync.error ?? off.error}</p>}
+    </div>
+  );
+}
+
+export function TestEmailButton() {
+  const { pending, error, run } = useAction();
+  return (
+    <div>
+      <button type="button" className="btn btn-line" disabled={pending} onClick={() => run(testEmailAction)}>{pending ? <Spinner /> : <Send className="size-4" />} Enviar correo de prueba</button>
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
     </div>
   );
 }

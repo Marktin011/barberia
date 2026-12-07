@@ -1,8 +1,10 @@
-import { AlertTriangle, CalendarClock, CalendarX2, Euro, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarX2, Euro, MessageCircle, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeader, StatusBadge } from '@/components/admin/page-header';
 import { requireAdmin } from '@/lib/auth';
+import { decrypt } from '@/lib/crypto';
+import { env } from '@/lib/env';
 import { loadDashboard } from '@/lib/data/admin';
 import { formatDateTime, formatTime } from '@/lib/time';
 import { formatMoney } from '@/lib/utils';
@@ -30,7 +32,6 @@ export default async function Dashboard() {
   else if (d.google.status !== 'active') alerts.push({ text: 'Google Calendar necesita reconectarse.', href: '/admin/configuracion#google' });
   if (d.failedSync) alerts.push({ text: `${d.failedSync} cita${d.failedSync > 1 ? 's' : ''} sin sincronizar con Google Calendar.`, href: '/admin/calendario' });
   if (d.failedMessages) alerts.push({ text: `${d.failedMessages} mensaje${d.failedMessages > 1 ? 's' : ''} de WhatsApp fallido${d.failedMessages > 1 ? 's' : ''}.`, href: '/admin/mensajes' });
-  if (!d.whatsappEnabled) alerts.push({ text: 'Los avisos por WhatsApp están desactivados.', href: '/admin/configuracion#whatsapp' });
 
   return (
     <div className="p-5 sm:p-8">
@@ -54,6 +55,25 @@ export default async function Dashboard() {
 
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
         <section className="panel p-5 xl:col-span-2">
+          <h2 className="mb-1 text-2xl">Recordatorios para mañana</h2>
+          <p className="mb-4 text-sm text-mute">Un toque abre tu WhatsApp con el mensaje ya escrito; solo tienes que enviarlo.</p>
+          {d.tomorrowList.length === 0 ? <p className="mb-8 text-white/55">No hay citas mañana.</p> : (
+            <ul className="mb-8 divide-y divide-white/10">
+              {d.tomorrowList.map((b) => {
+                let cancel = '';
+                try { cancel = `\n\nSi no puedes venir, cancela aquí: ${env.appUrl}/cita/${decrypt(b.cancel_token_ciphertext, 'cancel_token')}`; } catch { /* sin enlace */ }
+                const text = `Hola, ${b.customer.first_name}. Te recordamos que mañana tienes una cita en ${d.shopName} a las ${formatTime(b.start_at, d.tz)} para ${b.service_name}. ¡Te esperamos!${cancel}`;
+                return (
+                  <li key={b.id} className="flex items-center gap-4 py-3">
+                    <span className="w-14 font-display text-xl tabular-nums text-gold">{formatTime(b.start_at, d.tz)}</span>
+                    <div className="min-w-0 flex-1"><p className="truncate">{b.customer.first_name} {b.customer.last_name}</p><p className="truncate text-sm text-mute">{b.service_name}</p></div>
+                    <a className="btn btn-line btn-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${b.customer.phone_e164.replace('+', '')}?text=${encodeURIComponent(text)}`}><MessageCircle className="size-3.5" /> Recordar</a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
           <h2 className="mb-4 text-2xl">Hoy</h2>
           {d.todayList.length === 0 ? <p className="text-white/55">No hay citas para hoy.</p> : (
             <ul className="divide-y divide-white/10">

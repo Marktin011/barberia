@@ -6,15 +6,16 @@ import { SetupNotice } from '@/components/setup-notice';
 import { loadPublicShop, loadSettings, type PublicShop } from '@/lib/data/shop';
 import { isSupabaseConfigured } from '@/lib/env';
 import { summarizeHours } from '@/lib/hours-summary';
+import { normalizePhone } from '@/lib/phone';
 import { todayIn } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
-async function getShop(): Promise<{ shop: PublicShop; whatsappEnabled: boolean } | { error: string }> {
+async function getShop(): Promise<{ shop: PublicShop; whatsappEnabled: boolean; emailEnabled: boolean } | { error: string }> {
   if (!isSupabaseConfigured()) return { error: '' };
   try {
     const [shop, settings] = await Promise.all([loadPublicShop(), loadSettings()]);
-    return { shop, whatsappEnabled: settings.whatsapp_enabled };
+    return { shop, whatsappEnabled: settings.whatsapp_enabled, emailEnabled: settings.email_enabled };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Error desconocido' };
   }
@@ -29,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Home() {
   const r = await getShop();
   if ('error' in r) return <SetupNotice detail={r.error} />;
-  const { shop, whatsappEnabled } = r;
+  const { shop, whatsappEnabled, emailEnabled } = r;
   const hours = summarizeHours(shop.hours);
   const maps = shop.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.name} ${shop.address}`)}` : '';
   const ig = shop.instagram.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
@@ -69,8 +70,9 @@ export default async function Home() {
           <h2 className="mb-12 max-w-2xl text-4xl sm:text-5xl">Reserva tu cita</h2>
           <BookingFlow services={shop.services.map(({ id, name, description, duration_minutes }) => ({ id, name, description, duration_minutes }))}
             timezone={shop.timezone} today={todayIn(shop.timezone)} maxAdvanceDays={shop.maxAdvanceDays} shopName={shop.name}
-            privacyUrl={shop.privacyUrl || '/privacidad'} whatsappEnabled={whatsappEnabled}
-            turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''} />
+            privacyUrl={shop.privacyUrl || '/privacidad'} whatsappEnabled={whatsappEnabled} emailEnabled={emailEnabled}
+            turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''}
+            shopWhatsapp={(normalizePhone(shop.phone) ?? '').replace('+', '')} />
         </section>
 
         <section className="border-t border-white/10">

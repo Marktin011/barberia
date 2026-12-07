@@ -1,13 +1,13 @@
 import { Check, X } from 'lucide-react';
 import type { Metadata } from 'next';
-import { saveBusinessAction, saveRulesAction, saveWhatsAppAction } from '@/app/admin/actions';
+import { saveBusinessAction, saveEmailAction, saveRulesAction, saveWhatsAppAction } from '@/app/admin/actions';
 import { ActionForm, FieldError, TextField } from '@/components/admin/forms/action-form';
 import { HoursForm } from '@/components/admin/forms/hours-form';
-import { BlockList, GoogleControls, TestWhatsAppButton } from '@/components/admin/forms/integration-controls';
+import { BlockList, GoogleControls, TestEmailButton, TestWhatsAppButton } from '@/components/admin/forms/integration-controls';
 import { PageHeader } from '@/components/admin/page-header';
 import { requireAdmin } from '@/lib/auth';
 import { loadAdminSettings } from '@/lib/data/admin';
-import { env, isEncryptionConfigured, isGoogleConfigured, isWhatsAppConfigured } from '@/lib/env';
+import { env, isEmailConfigured, isEncryptionConfigured, isGoogleConfigured, isSmtpConfigured, isWhatsAppConfigured } from '@/lib/env';
 import { getConnection } from '@/lib/google/connection';
 import { formatDateTime, todayIn } from '@/lib/time';
 import { TEMPLATES, TEMPLATE_LANGUAGE } from '@/lib/whatsapp/templates';
@@ -53,7 +53,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <div className="p-5 sm:p-8">
       <PageHeader title="Ajustes" subtitle="Negocio, horario, reservas e integraciones." />
       <nav aria-label="Secciones" className="mb-8 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        {[['negocio', 'Negocio'], ['horario', 'Horario'], ['reservas', 'Reservas'], ['descansos', 'Descansos y vacaciones'], ['google', 'Google Calendar'], ['whatsapp', 'WhatsApp']].map(([id, label]) => (
+        {[['negocio', 'Negocio'], ['horario', 'Horario'], ['reservas', 'Reservas'], ['descansos', 'Descansos y vacaciones'], ['google', 'Google Calendar'], ['correo', 'Correo'], ['whatsapp', 'WhatsApp']].map(([id, label]) => (
           <a key={id} href={`#${id}`} className="text-white/65 hover:text-gold">{label}</a>
         ))}
       </nav>
@@ -121,6 +121,27 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <GoogleControls connected={Boolean(conn)} needsReconnect={Boolean(conn && conn.status !== 'active')} />
             </>
           )}
+        </Section>
+
+        <Section id="correo" title="Correo electrónico" intro="Confirmación, recordatorio 24 horas antes y avisos de cancelación por correo. Gratis con una cuenta de Gmail (SMTP) o con Resend.">
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <p className="mb-2 text-sm text-mute">Credenciales (variables de entorno)</p>
+              {isSmtpConfigured()
+                ? <ul className="space-y-1"><Check1 ok label="SMTP (Gmail u otro): configurado" /></ul>
+                : <ul className="space-y-1"><Check1 ok={Boolean(env.smtp.host)} label="SMTP_HOST" /><Check1 ok={Boolean(env.smtp.user)} label="SMTP_USER" /><Check1 ok={Boolean(env.smtp.pass)} label="SMTP_PASS" /><Check1 ok={Boolean(env.resend.apiKey)} label="o bien RESEND_API_KEY" /></ul>}
+              <p className="mt-3 text-xs text-mute">Con Gmail no hace falta dominio. Con Resend, sin dominio verificado los correos solo llegan a tu propia cuenta.</p>
+              <div className="mt-4"><TestEmailButton /></div>
+            </div>
+            <ActionForm action={saveEmailAction} className="space-y-4">
+              <>
+                {([['email_enabled', 'Activar el envío de correos', s.email_enabled], ['email_send_reminders', 'Recordatorio al cliente 24 h antes', s.email_send_reminders], ['email_notify_barber', 'Avisarme de nuevas reservas y cancelaciones', s.email_notify_barber]] as const).map(([name, label, value]) => (
+                  <label key={name} className="flex items-center gap-3 text-sm"><input type="checkbox" name={name} defaultChecked={value} className="size-4 accent-[#c5a15a]" /> {label}</label>
+                ))}
+                <TextField name="barber_email" label="Tu correo (avisos al barbero y respuestas de clientes)" type="email" defaultValue={s.barber_email} placeholder="barbero@correo.com" />
+              </>
+            </ActionForm>
+          </div>
         </Section>
 
         <Section id="whatsapp" title="WhatsApp" intro="Confirmación, recordatorio 24 horas antes y avisos de cancelación, con la API oficial (Cloud API).">

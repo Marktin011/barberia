@@ -29,9 +29,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopName, privacyUrl, whatsappEnabled, turnstileSiteKey }: {
+export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopName, privacyUrl, whatsappEnabled, emailEnabled, turnstileSiteKey, shopWhatsapp }: {
   services: FlowService[]; timezone: string; today: string; maxAdvanceDays: number; shopName: string;
-  privacyUrl: string; whatsappEnabled: boolean; turnstileSiteKey: string;
+  privacyUrl: string; whatsappEnabled: boolean; emailEnabled: boolean; turnstileSiteKey: string; shopWhatsapp: string;
 }) {
   const online = useOnline();
   const toast = useToast();
@@ -43,7 +43,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
   const [reload, setReload] = useState(0);
   const [date, setDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', notes: '', consent: false, website: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', notes: '', consent: false, website: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -148,10 +148,16 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
         </p>
         <p className="mt-1 text-white/80">{done.booking.serviceName} · {formatDuration(done.booking.durationMinutes)}</p>
         <p className="mt-5 max-w-lg text-sm text-white/65">
-          {whatsappEnabled ? 'Te hemos enviado la confirmación por WhatsApp y recibirás un recordatorio 24 horas antes. ' : ''}
+          {emailEnabled ? 'Te hemos enviado la confirmación por correo y recibirás un recordatorio 24 horas antes. ' : whatsappEnabled ? 'Te hemos enviado la confirmación por WhatsApp y recibirás un recordatorio 24 horas antes. ' : ''}
           Si no puedes venir, cancela desde este enlace para liberar el hueco. Guárdalo: es personal.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
+          {shopWhatsapp && (
+            <a className="btn btn-gold btn-sm" target="_blank" rel="noreferrer"
+              href={`https://wa.me/${shopWhatsapp}?text=${encodeURIComponent(`Hola, soy ${form.firstName} ${form.lastName}. He reservado ${done.booking.serviceName} el ${new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: timezone }).format(new Date(start))} a las ${new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: timezone }).format(new Date(start))}.`)}`}>
+              Avisar a la barbería por WhatsApp
+            </a>
+          )}
           <a href={done.cancelPath} className="btn btn-line btn-sm">Gestionar mi cita</a>
           <button type="button" className="btn btn-quiet btn-sm" onClick={async () => { await navigator.clipboard.writeText(link).catch(() => undefined); toast('Enlace copiado', 'success'); }}>
             <Copy className="size-3.5" /> Copiar enlace
@@ -255,6 +261,10 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
                 <input className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="612 345 678" value={form.phone} aria-invalid={Boolean(errors.phone)}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })} required maxLength={25} />
               </Field>
+              <Field label="Correo electrónico" error={errors.email} help={emailEnabled ? 'Aquí recibirás la confirmación y el recordatorio de tu cita.' : undefined}>
+                <input className="field" type="email" inputMode="email" autoComplete="email" placeholder="nombre@correo.com" value={form.email} aria-invalid={Boolean(errors.email)}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })} required maxLength={254} />
+              </Field>
               <Field label="Nota para el barbero (opcional)" error={errors.notes}>
                 <input className="field" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={300} />
               </Field>
@@ -265,7 +275,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
                 <label className="flex items-start gap-3 text-sm text-white/75">
                   <input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} className="mt-0.5 size-4 accent-[#c5a15a]" />
                   <span>He leído la <a className="text-gold underline-offset-2 hover:underline" href={privacyUrl} target={privacyUrl.startsWith('http') ? '_blank' : undefined} rel="noreferrer">política de privacidad</a>
-                    {whatsappEnabled ? ' y acepto recibir mensajes de WhatsApp sobre mi cita.' : ' y acepto el tratamiento de mis datos para gestionar la cita.'}</span>
+                    {emailEnabled || whatsappEnabled ? ' y acepto recibir avisos sobre mi cita (confirmación, recordatorio y cancelaciones).' : ' y acepto el tratamiento de mis datos para gestionar la cita.'}</span>
                 </label>
                 {errors.consent && <p className="error-text">{errors.consent}</p>}
               </div>

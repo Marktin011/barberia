@@ -1,7 +1,9 @@
 import 'server-only';
 import { decrypt } from '@/lib/crypto';
-import { isEncryptionConfigured, isWhatsAppConfigured } from '@/lib/env';
-import { toWhatsAppId } from '@/lib/phone';
+import { sendEmail } from '@/lib/email/client';
+import { renderEmail } from '@/lib/email/templates';
+import { env, isEmailConfigured, isEncryptionConfigured, isWhatsAppConfigured } from '@/lib/env';
+import { formatPhone, toWhatsAppId } from '@/lib/phone';
 import { adminDb } from '@/lib/supabase/admin';
 import { loadSettings } from '@/lib/data/shop';
 import { errorMessage, safeLog } from '@/lib/utils';
@@ -10,6 +12,7 @@ import { renderMessage } from '@/lib/whatsapp/templates';
 import type { BookingWithCustomer, BusinessSettings, NotificationQueueRow } from '@/types/db';
 
 export interface QueueSummary { claimed: number; sent: number; retried: number; failed: number; cancelled: number; skipped?: string }
+interface Channels { whatsapp: boolean; email: boolean }
 
 /** Reintentos con espera creciente: 1 min, 5 min, 15 min, 1 h, 6 h. */
 export const backoffMs = (attempt: number) => [60_000, 300_000, 900_000, 3_600_000, 21_600_000][Math.max(attempt - 1, 0)] ?? 21_600_000;
@@ -33,63 +36,92 @@ async function log(row: NotificationQueueRow, fields: Record<string, unknown>) {
   if (error) safeLog('log_insert_failed', { error: error.message });
 }
 
-async function processOne(row: NotificationQueueRow, settings: BusinessSettings, now: Date): Promise<'sent' | 'retried' | 'failed' | 'cancelled'> {
-  const db = adminDb();
+/**
+ * Un aviso de la cola se entrega por TODOS los canales activos que apliquen (WhatsApp y/o correo).
+ * Se da por enviado si al menos uno funciona; así un reintento nunca duplica el aviso que ya llegó.
+ */
+async function processOne(row: NotificationQueueRow, settings: BusinessSettings, now: Date, channels: Channels): Promise<'sent' | 'retried' | 'failed' | 'cancelled'> {
   const cancel = async (reason: string) => { await finish(row.id, { status: 'cancelled', last_error: reason, locked_at: null }); return 'cancelled' as const; };
 
-  const { data } = await db.from('bookings').select('*, customer:customers(*)').eq('id', row.booking_id).maybeSingle();
+  const { data } = await adminDb().from('bookings').select('*, customer:customers(*)').eq('id', row.booking_id).maybeSingle();
   const booking = data as BookingWithCustomer | null;
   if (!booking) return cancel('booking_missing');
   if (BOOKING_BOUND.includes(row.kind) && booking.status === 'cancelled') return cancel('booking_cancelled');
-  if (row.kind === 'booking_reminder') {
-    if (!settings.whatsapp_send_reminders) return cancel('reminders_disabled');
-    if (booking.status !== 'confirmed' || new Date(booking.start_at) <= now) return cancel('reminder_not_applicable');
-  }
-  if (row.recipient === 'barber' && (!settings.whatsapp_notify_barber || !settings.barber_phone)) return cancel('barber_notifications_off');
+  const isReminder = row.kind === 'booking_reminder';
+  if (isReminder && (booking.status !== 'confirmed' || new Date(booking.start_at) <= now)) return cancel('reminder_not_applicable');
 
-  const toE164 = row.recipient === 'customer' ? booking.customer.phone_e164 : settings.barber_phone;
-  let message;
-  try {
-    message = renderMessage(row.kind, {
-      shopName: settings.name, customerFirstName: booking.customer.first_name,
-      customerFullName: `${booking.customer.first_name} ${booking.customer.last_name}`.trim(),
-      customerPhoneE164: booking.customer.phone_e164, serviceName: booking.service_name, startAt: booking.start_at,
-      timezone: settings.timezone, cancelToken: decrypt(booking.cancel_token_ciphertext, 'cancel_token'),
-    });
-  } catch (e) {
-    await log(row, { to_phone: toE164, template_name: row.kind, status: 'failed', error_code: 'render', error_message: errorMessage(e).slice(0, 300) });
+  const toBarber = row.recipient === 'barber';
+  const waTo = toBarber ? settings.barber_phone : booking.customer.phone_e164;
+  const emailTo = toBarber ? settings.barber_email : booking.customer.email ?? '';
+  const useWa = channels.whatsapp && Boolean(waTo) && (!isReminder || settings.whatsapp_send_reminders) && (!toBarber || settings.whatsapp_notify_barber);
+  const useEmail = channels.email && Boolean(emailTo) && (!isReminder || settings.email_send_reminders) && (!toBarber || settings.email_notify_barber);
+  if (!useWa && !useEmail) return cancel('no_channel');
+
+  let token: string;
+  try { token = decrypt(booking.cancel_token_ciphertext, 'cancel_token'); } catch (e) {
+    await log(row, { channel: 'whatsapp', to_phone: waTo || emailTo, template_name: row.kind, status: 'failed', error_code: 'render', error_message: errorMessage(e).slice(0, 300) });
     await finish(row.id, { status: 'failed', last_error: 'No se pudo preparar el mensaje', locked_at: null });
     return 'failed';
   }
+  const customerName = `${booking.customer.first_name} ${booking.customer.last_name}`.trim();
+  const outcomes: { ok: boolean; retryable: boolean; error: string }[] = [];
 
-  const result = await sendTemplate({ to: toWhatsAppId(toE164), ...message });
-  if (result.ok) {
-    await log(row, { to_phone: toE164, template_name: message.template, status: 'sent', provider_message_id: result.messageId });
+  if (useWa) {
+    const message = renderMessage(row.kind, {
+      shopName: settings.name, customerFirstName: booking.customer.first_name, customerFullName: customerName,
+      customerPhoneE164: booking.customer.phone_e164, serviceName: booking.service_name, startAt: booking.start_at,
+      timezone: settings.timezone, cancelToken: token,
+    });
+    const r = await sendTemplate({ to: toWhatsAppId(waTo), ...message });
+    await log(row, r.ok
+      ? { channel: 'whatsapp', to_phone: waTo, template_name: message.template, status: 'sent', provider_message_id: r.messageId }
+      : { channel: 'whatsapp', to_phone: waTo, template_name: message.template, status: 'failed', error_code: r.code, error_message: r.message });
+    outcomes.push(r.ok ? { ok: true, retryable: false, error: '' } : { ok: false, retryable: r.retryable, error: `WhatsApp ${r.code}: ${r.message}` });
+  }
+
+  if (useEmail) {
+    const mail = renderEmail(row.kind, {
+      shopName: settings.name, customerName, customerFirstName: booking.customer.first_name,
+      customerPhone: formatPhone(booking.customer.phone_e164), serviceName: booking.service_name, startAt: booking.start_at,
+      timezone: settings.timezone, shopAddress: settings.address, shopPhone: settings.phone,
+      ...(toBarber ? { panelUrl: `${env.appUrl}/admin/calendario` } : { cancelUrl: `${env.appUrl}/cita/${token}`, siteUrl: env.appUrl }),
+    });
+    const r = await sendEmail({ to: emailTo, ...mail, ...(settings.barber_email && !toBarber ? { replyTo: settings.barber_email } : {}), idempotencyKey: row.id });
+    await log(row, r.ok
+      ? { channel: 'email', to_phone: emailTo, template_name: `email:${row.kind}`, status: 'sent', provider_message_id: r.id }
+      : { channel: 'email', to_phone: emailTo, template_name: `email:${row.kind}`, status: 'failed', error_code: r.code, error_message: r.message });
+    outcomes.push(r.ok ? { ok: true, retryable: false, error: '' } : { ok: false, retryable: r.retryable, error: `Correo ${r.code}: ${r.message}` });
+  }
+
+  if (outcomes.some((o) => o.ok)) {
     await finish(row.id, { status: 'sent', sent_at: new Date().toISOString(), last_error: null, locked_at: null });
     return 'sent';
   }
-  await log(row, { to_phone: toE164, template_name: message.template, status: 'failed', error_code: result.code, error_message: result.message });
-  if (result.retryable && row.attempts < row.max_attempts) {
-    await finish(row.id, { status: 'pending', run_at: new Date(now.getTime() + backoffMs(row.attempts)).toISOString(), last_error: `${result.code}: ${result.message}`, locked_at: null });
+  const lastError = outcomes.map((o) => o.error).join(' | ').slice(0, 300);
+  if (outcomes.some((o) => o.retryable) && row.attempts < row.max_attempts) {
+    await finish(row.id, { status: 'pending', run_at: new Date(now.getTime() + backoffMs(row.attempts)).toISOString(), last_error: lastError, locked_at: null });
     return 'retried';
   }
-  await finish(row.id, { status: 'failed', last_error: `${result.code}: ${result.message}`, locked_at: null });
+  await finish(row.id, { status: 'failed', last_error: lastError, locked_at: null });
   return 'failed';
 }
 
-/** Procesa la cola: reclama filas con SKIP LOCKED (sin duplicados entre workers) y las envía. */
+/** Procesa la cola: reclama filas con SKIP LOCKED (sin duplicados entre workers) y las envía por los canales activos. */
 export async function processNotificationQueue(opts: { limit?: number; now?: Date } = {}): Promise<QueueSummary> {
   const now = opts.now ?? new Date();
   const summary: QueueSummary = { claimed: 0, sent: 0, retried: 0, failed: 0, cancelled: 0 };
   const db = adminDb();
 
-  // Avisos que ya no tienen sentido (p. ej. WhatsApp estuvo apagado) caducan en vez de enviarse tarde.
+  // Avisos que ya no tienen sentido (p. ej. ningún canal activo) caducan en vez de enviarse tarde.
   await db.from('notification_queue').update({ status: 'cancelled', last_error: 'expired' })
     .eq('status', 'pending').neq('kind', 'booking_reminder').lt('run_at', new Date(now.getTime() - 6 * 3_600_000).toISOString());
 
   const settings = await loadSettings();
-  if (!settings.whatsapp_enabled) return { ...summary, skipped: 'whatsapp_disabled' };
-  if (!isWhatsAppConfigured()) return { ...summary, skipped: 'whatsapp_not_configured' };
+  const channels: Channels = {
+    whatsapp: settings.whatsapp_enabled && isWhatsAppConfigured(),
+    email: settings.email_enabled && isEmailConfigured(),
+  };
+  if (!channels.whatsapp && !channels.email) return { ...summary, skipped: 'no_channel_enabled' };
   if (!isEncryptionConfigured()) return { ...summary, skipped: 'encryption_not_configured' };
 
   const { data, error } = await db.rpc('claim_notifications', { p_limit: opts.limit ?? 10 });
@@ -98,8 +130,7 @@ export async function processNotificationQueue(opts: { limit?: number; now?: Dat
   summary.claimed = rows.length;
   for (const row of rows) {
     try {
-      const outcome = await processOne(row, settings, now);
-      summary[outcome] += 1;
+      summary[await processOne(row, settings, now, channels)] += 1;
     } catch (e) {
       safeLog('queue_process_error', { id: row.id, error: errorMessage(e) });
       await finish(row.id, { status: 'pending', run_at: new Date(now.getTime() + backoffMs(row.attempts)).toISOString(), last_error: 'Error interno', locked_at: null });

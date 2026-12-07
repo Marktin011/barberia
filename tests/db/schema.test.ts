@@ -49,7 +49,7 @@ describe.skipIf(!DB_URL)('esquema, restricciones y funciones (Postgres)', () => 
     const c = await pool.connect();
     try {
       await c.query('drop schema if exists public cascade; drop schema if exists auth cascade; drop schema if exists extensions cascade; create schema public;');
-      for (const f of ['tests/db/stub.sql', 'supabase/migrations/0001_schema.sql', 'supabase/migrations/0002_functions.sql', 'supabase/migrations/0003_security.sql', 'supabase/migrations/0004_grants.sql', 'supabase/seed.sql']) {
+      for (const f of ['tests/db/stub.sql', 'supabase/migrations/0001_schema.sql', 'supabase/migrations/0002_functions.sql', 'supabase/migrations/0003_security.sql', 'supabase/migrations/0004_grants.sql', 'supabase/migrations/0005_email.sql', 'supabase/seed.sql']) {
         await c.query(read(f));
       }
     } finally { c.release(); }
@@ -101,6 +101,23 @@ describe.skipIf(!DB_URL)('esquema, restricciones y funciones (Postgres)', () => 
       const b = await create({ start: new Date(Date.now() + 3 * 3_600_000) });
       const { rows } = await pool.query('select kind from notification_queue where booking_id = $1', [b.id]);
       expect(rows.map((r) => r.kind).sort()).toEqual(['barber_new_booking', 'booking_confirmation']);
+    });
+    it('guarda el correo del cliente (normalizado), lo actualiza si cambia y valida el formato', async () => {
+      const p = phone();
+      const book = (email: string | null, days: number) => pool.query(
+        `select * from public.create_booking(p_service_id => $1, p_start_at => $2, p_first_name => 'Ana', p_last_name => 'X', p_phone => $3, p_notes => '',
+           p_source => 'web', p_token_hash => $4, p_token_ciphertext => 'c', p_token_expires_at => $2, p_email => $5)`, [svc30, future(days, 10), p, hash(randomUUID()), email]);
+      await book('  Ana@Correo.COM ', 5);
+      expect((await pool.query('select email from customers where phone_e164 = $1', [p])).rows[0].email).toBe('ana@correo.com');
+      await book(null, 6); // sin correo nuevo: se conserva el anterior
+      expect((await pool.query('select email from customers where phone_e164 = $1', [p])).rows[0].email).toBe('ana@correo.com');
+      await book('nuevo@correo.com', 7);
+      expect((await pool.query('select email from customers where phone_e164 = $1', [p])).rows[0].email).toBe('nuevo@correo.com');
+      await rejects(book('esto-no-es-un-correo', 8), /customers_email_check/);
+    });
+    it('los ajustes de correo vienen desactivados por defecto', async () => {
+      const { rows: [s] } = await pool.query('select email_enabled, email_send_reminders, email_notify_barber, barber_email from business_settings');
+      expect(s).toEqual({ email_enabled: false, email_send_reminders: true, email_notify_barber: true, barber_email: '' });
     });
     it('reutiliza el cliente si el teléfono ya existe', async () => {
       const p = phone();

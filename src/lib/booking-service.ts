@@ -64,7 +64,8 @@ export async function createPublicBooking(raw: unknown, ip: string): Promise<{ b
   const phone = normalizePhone(input.phone);
   if (!phone) throw new BookingError('validation', 'Revisa los datos del formulario.', 422, { phone: 'Introduce un móvil válido (con WhatsApp)' });
 
-  const limited = !(await allow(`book:ip:${pepperedHash(ip)}`, 10, 3600)) || !(await allow(`book:phone:${pepperedHash(phone)}`, 5, 86_400));
+  const limited = !(await allow(`book:ip:${pepperedHash(ip)}`, 10, 3600)) || !(await allow(`book:phone:${pepperedHash(phone)}`, 5, 86_400))
+    || !(await allow(`book:email:${pepperedHash(input.email)}`, 5, 86_400)); // evita usar la web para llenar de correos el buzón de un tercero
   if (limited) throw new BookingError('rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde o llama a la barbería.', 429);
 
   const startAt = new Date(input.startAt).toISOString();
@@ -76,7 +77,7 @@ export async function createPublicBooking(raw: unknown, ip: string): Promise<{ b
   const { data, error } = await adminDb().rpc('create_booking', {
     p_service_id: input.serviceId, p_start_at: startAt, p_first_name: input.firstName, p_last_name: input.lastName,
     p_phone: phone, p_notes: input.notes, p_source: 'web', p_token_hash: t.hash, p_token_ciphertext: t.ciphertext,
-    p_token_expires_at: t.expiresAt, p_consent: true,
+    p_token_expires_at: t.expiresAt, p_consent: true, p_email: input.email,
   });
   if (error || !data) throw mapRpcError(error ?? { message: 'empty' });
 
@@ -86,7 +87,7 @@ export async function createPublicBooking(raw: unknown, ip: string): Promise<{ b
 }
 
 export interface AdminBookingInput {
-  serviceId: string; startAt: Date; firstName: string; lastName: string; phoneE164: string;
+  serviceId: string; startAt: Date; firstName: string; lastName: string; phoneE164: string; email: string;
   notes: string; notifyCustomer: boolean; adminUserId: string;
 }
 
@@ -98,7 +99,7 @@ export async function createAdminBooking(input: AdminBookingInput): Promise<Book
     p_service_id: input.serviceId, p_start_at: startAt, p_first_name: input.firstName, p_last_name: input.lastName,
     p_phone: input.phoneE164, p_notes: input.notes, p_source: 'admin', p_token_hash: t.hash, p_token_ciphertext: t.ciphertext,
     p_token_expires_at: startAt, p_created_by: input.adminUserId, p_notify_customer: input.notifyCustomer,
-    p_notify_barber: false, p_ignore_blocks: true, p_consent: false,
+    p_notify_barber: false, p_ignore_blocks: true, p_consent: false, p_email: input.email || null,
   });
   if (error || !data) throw mapRpcError(error ?? { message: 'empty' });
   scheduleBookingSideEffects((data as Booking).id);
