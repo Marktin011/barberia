@@ -86,7 +86,7 @@ async function processOne(row: NotificationQueueRow, settings: BusinessSettings,
       timezone: settings.timezone, shopAddress: settings.address, shopPhone: settings.phone,
       ...(toBarber ? { panelUrl: `${env.appUrl}/admin/calendario` } : { cancelUrl: `${env.appUrl}/cita/${token}`, siteUrl: env.appUrl }),
     });
-    const r = await sendEmail({ to: emailTo, ...mail, ...(settings.barber_email && !toBarber ? { replyTo: settings.barber_email } : {}), idempotencyKey: row.id });
+    const r = await sendEmail({ fromName: settings.name, to: emailTo, ...mail, ...(settings.barber_email && !toBarber ? { replyTo: settings.barber_email } : {}), idempotencyKey: row.id });
     await log(row, r.ok
       ? { channel: 'email', to_phone: emailTo, template_name: `email:${row.kind}`, status: 'sent', provider_message_id: r.id }
       : { channel: 'email', to_phone: emailTo, template_name: `email:${row.kind}`, status: 'failed', error_code: r.code, error_message: r.message });

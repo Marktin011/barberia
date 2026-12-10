@@ -273,7 +273,7 @@ export async function testEmailAction(): Promise<ActionResult> {
     const settings = await loadSettings();
     if (!settings.barber_email) return fail('Escribe y guarda primero tu correo (el que recibirá los avisos).');
     const sent = await sendEmail({
-      to: settings.barber_email, subject: `Prueba de correo · ${settings.name}`,
+      fromName: settings.name, to: settings.barber_email, subject: `Prueba de correo · ${settings.name}`,
       text: 'Si lees esto, el envío de correos de Barber Booking funciona.',
       html: '<p style="font-family:Helvetica,Arial,sans-serif;font-size:16px">Si lees esto, el envío de correos de <strong>Barber Booking</strong> funciona.</p>',
     });

@@ -5,6 +5,7 @@ import { useOnline } from '@/components/pwa/pwa';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/components/ui/toast';
 import { cn, formatDuration } from '@/lib/utils';
+import { nextAutoStep } from '@/lib/booking-nav';
 import { MonthPicker } from './month-picker';
 import { Turnstile } from './turnstile';
 
@@ -41,6 +42,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null); // mes cuyos huecos ya están cargados
   const [date, setDate] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', notes: '', consent: false, website: '' });
@@ -70,12 +72,12 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
     if (!serviceId) return;
     const mk = monthKey(cursor.y, cursor.m);
     const hit = cache.current.get(`${serviceId}:${mk}`);
-    if (hit) { setDays(hit); setLoadError(null); return; }
+    if (hit) { setDays(hit); setLoadedKey(`${serviceId}:${mk}`); setLoadError(null); return; }
     const ctrl = new AbortController();
     setLoading(true); setLoadError(null);
     fetch(`/api/availability?serviceId=${serviceId}&from=${mk}-01&to=${mk}-${pad(lastDayOf(cursor.y, cursor.m))}`, { signal: ctrl.signal, cache: 'no-store' })
       .then(async (r) => { const j = (await r.json()) as { days?: DayMap; message?: string }; if (!r.ok || !j.days) throw new Error(j.message); return j.days; })
-      .then((d) => { cache.current.set(`${serviceId}:${mk}`, d); setDays(d); })
+      .then((d) => { cache.current.set(`${serviceId}:${mk}`, d); setDays(d); setLoadedKey(`${serviceId}:${mk}`); })
       .catch((e: Error) => { if (e.name !== 'AbortError') setLoadError(e.message || 'No hemos podido cargar los horarios. Comprueba tu conexión.'); })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
     return () => ctrl.abort();
@@ -83,22 +85,25 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
 
   // Tras elegir servicio: se selecciona el primer día libre (avanzando de mes si hace falta) para reservar en pocos toques.
   useEffect(() => {
-    if (!serviceId || loading || loadError || !autoAdvance.current) return;
-    const keys = Object.keys(days).sort();
-    if (keys.length) { autoAdvance.current = false; setDate((d) => d ?? keys[0]!); }
-    else if (idx(cursor) < idx(limit)) setCursor((c) => (c.m === 12 ? { y: c.y + 1, m: 1 } : { y: c.y, m: c.m + 1 }));
-    else autoAdvance.current = false;
-  }, [days, loading, loadError, serviceId, cursor, limit]);
+    if (!serviceId || loadError || !autoAdvance.current) return;
+    const step = nextAutoStep({
+      loadedKey, currentKey: `${serviceId}:${monthKey(cursor.y, cursor.m)}`, availableCount: Object.keys(days).length,
+      cursorIdx: idx(cursor), limitIdx: idx(limit),
+    });
+    if (step === 'select') { autoAdvance.current = false; setDate((d) => d ?? Object.keys(days).sort()[0]!); }
+    else if (step === 'advance') setCursor((c) => (c.m === 12 ? { y: c.y + 1, m: 1 } : { y: c.y, m: c.m + 1 }));
+    else if (step === 'stop') autoAdvance.current = false;
+  }, [days, loadedKey, loadError, serviceId, cursor, limit]);
 
   function chooseService(id: string) {
     if (id === serviceId) return;
-    setServiceId(id); setDate(null); setSlot(null); setDays({}); setCursor({ y: ty, m: tm }); autoAdvance.current = true;
+    setServiceId(id); setDate(null); setSlot(null); setDays({}); setLoadedKey(null); setCursor({ y: ty, m: tm }); autoAdvance.current = true;
     setSubmitError(null);
     // En el móvil el paso siguiente queda fuera de pantalla: se desplaza solo para que se vea que ha funcionado.
     setTimeout(() => document.getElementById('paso-2')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 180);
   }
   function moveMonth(delta: number) {
-    autoAdvance.current = false; setDate(null); setSlot(null);
+    autoAdvance.current = false; setDate(null); setSlot(null); setDays({});
     setCursor((c) => { const n = c.y * 12 + (c.m - 1) + delta; return { y: Math.floor(n / 12), m: (n % 12) + 1 }; });
   }
   function chooseSlot(s: Slot) {
@@ -129,7 +134,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
 
   function reset() {
     cache.current.clear(); autoAdvance.current = true;
-    setDone(null); setServiceId(null); setDate(null); setSlot(null); setDays({}); setCursor({ y: ty, m: tm });
+    setDone(null); setServiceId(null); setDate(null); setSlot(null); setDays({}); setLoadedKey(null); setCursor({ y: ty, m: tm });
     setForm((f) => ({ ...f, notes: '', consent: false }));
   }
 
@@ -148,7 +153,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
         </p>
         <p className="mt-1 text-white/80">{done.booking.serviceName} · {formatDuration(done.booking.durationMinutes)}</p>
         <p className="mt-5 max-w-lg text-sm text-white/65">
-          {emailEnabled ? 'Te hemos enviado la confirmación por correo y recibirás un recordatorio 24 horas antes. ' : whatsappEnabled ? 'Te hemos enviado la confirmación por WhatsApp y recibirás un recordatorio 24 horas antes. ' : ''}
+          {emailEnabled ? 'Te hemos enviado la confirmación por correo y recibirás un recordatorio 24 horas antes. Si no lo ves, revisa la carpeta de spam y márcalo como «no es spam». ' : whatsappEnabled ? 'Te hemos enviado la confirmación por WhatsApp y recibirás un recordatorio 24 horas antes. ' : ''}
           Si no puedes venir, cancela desde este enlace para liberar el hueco. Guárdalo: es personal.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -261,7 +266,7 @@ export function BookingFlow({ services, timezone, today, maxAdvanceDays, shopNam
                 <input className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="612 345 678" value={form.phone} aria-invalid={Boolean(errors.phone)}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })} required maxLength={25} />
               </Field>
-              <Field label="Correo electrónico" error={errors.email} help={emailEnabled ? 'Aquí recibirás la confirmación y el recordatorio de tu cita.' : undefined}>
+              <Field label="Correo electrónico" error={errors.email} help={emailEnabled ? 'Aquí recibirás la confirmación y el recordatorio. Si no llega, mira en la carpeta de spam.' : undefined}>
                 <input className="field" type="email" inputMode="email" autoComplete="email" placeholder="nombre@correo.com" value={form.email} aria-invalid={Boolean(errors.email)}
                   onChange={(e) => setForm({ ...form, email: e.target.value })} required maxLength={254} />
               </Field>

@@ -36,6 +36,12 @@ describe('envío por SMTP (Gmail)', () => {
     expect(received[0]).toContain('Reply-To: barbero@correo.com');
     expect(received[0]).toMatch(/From: .*barberia@gmail\.com/);
   });
+  it('sin EMAIL_FROM, el remitente muestra el nombre de la barbería junto a la cuenta de Gmail', async () => {
+    vi.stubEnv('EMAIL_FROM', '');
+    await start(true); vi.stubEnv('SMTP_PORT', String(port));
+    expect((await sendEmail({ ...msg, fromName: 'Barberia Norte' })).ok).toBe(true);
+    expect(received[0]).toMatch(/From: .*Barberia Norte.*<barberia@gmail\.com>/);
+  });
   it('una contraseña incorrecta es un error permanente (no se reintenta)', async () => {
     await start(false); vi.stubEnv('SMTP_PORT', String(port));
     expect(await sendEmail(msg)).toMatchObject({ ok: false, retryable: false, code: 'EAUTH' });

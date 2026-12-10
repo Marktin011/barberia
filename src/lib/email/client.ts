@@ -3,7 +3,7 @@ import nodemailer from 'nodemailer';
 import { env, isSmtpConfigured } from '@/lib/env';
 import { errorMessage } from '@/lib/utils';
 
-export interface EmailMessage { to: string; subject: string; html: string; text: string; replyTo?: string; idempotencyKey?: string }
+export interface EmailMessage { fromName?: string; to: string; subject: string; html: string; text: string; replyTo?: string; idempotencyKey?: string }
 export type EmailResult = { ok: true; id: string } | { ok: false; retryable: boolean; code: string; message: string };
 
 /** 429 (límite) y 5xx se reintentan; el resto (dominio sin verificar, correo inválido…) son permanentes. */
@@ -43,7 +43,8 @@ export async function sendViaSmtp(msg: EmailMessage): Promise<EmailResult> {
       connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
     });
     const info = await transport.sendMail({
-      from: env.emailFrom, to: msg.to, subject: msg.subject, html: msg.html, text: msg.text, ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+      from: !process.env.EMAIL_FROM && msg.fromName && user ? { name: msg.fromName, address: user } : env.emailFrom,
+      to: msg.to, subject: msg.subject, html: msg.html, text: msg.text, ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
     });
     return { ok: true, id: info.messageId };
   } catch (e) {

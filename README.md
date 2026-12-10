@@ -97,7 +97,8 @@ Confirmación, recordatorio 24 h antes y cancelaciones por correo. El formulario
 2. Activa la **verificación en dos pasos**: myaccount.google.com → Seguridad.
 3. Crea una **contraseña de aplicación**: myaccount.google.com/apppasswords → nombre «Barber Booking» → copia las 16 letras (sin espacios).
 4. Variables en Vercel: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=tucorreo@gmail.com`, `SMTP_PASS=` la contraseña de aplicación (marca *Sensitive*). `EMAIL_FROM` es opcional.
-5. Los correos salen desde esa dirección de Gmail y las respuestas de los clientes le llegan a ella. Google limita los envíos por cuenta (unos cientos al día), de sobra para una barbería. Al principio algún correo puede caer en spam.
+5. Los correos salen desde esa dirección de Gmail (con el nombre de la barbería) y las respuestas de los clientes le llegan a ella. Google limita los envíos por cuenta (unos cientos al día), de sobra para una barbería.
+6. **Si caen en spam:** los filtros desconfían de los correos automáticos que enlazan a un `*.vercel.app` desde una cuenta nueva. Lo que más ayuda es **usar un dominio propio** para la web (unos 10 €/año), marcar los primeros correos como «No es spam» y pedir a los clientes que guarden el remitente. La web ya avisa de revisar el spam.
 
 **Opción B · Resend** (3.000/mes gratis, pero necesita un dominio propio verificado; sin dominio solo entrega a tu propia cuenta)
 1. Cuenta en <https://resend.com> → *Domains → Add Domain* y añade los registros DNS que indica.
